@@ -1,0 +1,523 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>우리의 밤</title>
+<style>
+:root{--bg:#14171c;--card:#1e232b;--line:#323a46;--text:#f1ece3;--sub:#a9b0bb;--acc:#d9b473;--bad:#e08a7a;--ok:#8fc7a0}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.6 system-ui,-apple-system,"Noto Sans KR",sans-serif;word-break:keep-all}
+main{max-width:520px;margin:0 auto;padding:12px 14px calc(150px + env(safe-area-inset-bottom))}
+h1{font-size:22px;margin:8px 0}h2{font-size:17px;margin:0 0 8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:10px 0;overflow-wrap:anywhere}
+.sub{color:var(--sub);font-size:14px}
+button,input,textarea{font:inherit;color:inherit;border-radius:12px;border:1px solid var(--line);background:#262c36;padding:12px;width:100%}
+button{margin-top:8px;cursor:pointer;min-height:48px}
+button.main{background:var(--acc);border-color:var(--acc);color:#1a1409;font-weight:700}
+button.sel{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc) inset;text-align:left}
+button.opt{text-align:left}button:disabled{opacity:.45}
+textarea{min-height:76px;resize:none}
+.row{display:flex;gap:8px}.row>*{flex:1}
+.tag{display:inline-block;font-size:12px;color:var(--acc);border:1px solid var(--line);border-radius:99px;padding:0 8px;margin-right:6px}
+.img{aspect-ratio:16/9;border:1px dashed var(--line);border-radius:12px;display:flex;align-items:center;justify-content:center;color:var(--sub);font-size:13px;margin:10px 0}
+#top{position:sticky;top:0;background:var(--bg);border-bottom:1px solid var(--line);padding:8px 14px;display:flex;justify-content:space-between;align-items:center;z-index:2}
+#timer{font-variant-numeric:tabular-nums;font-weight:700;font-size:20px}#timer.warn{color:var(--bad)}
+#host{position:fixed;left:0;right:0;bottom:0;background:#10131a;border-top:1px solid var(--line);padding:4px 14px calc(8px + env(safe-area-inset-bottom));z-index:2}
+#host .row{max-width:520px;margin:0 auto}#host button{font-size:14px}
+details.card summary{cursor:pointer;font-weight:700}
+svg.sym{width:100%;height:80px;display:block}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.voice{border-left:4px solid var(--acc)}
+.scene{width:100%;display:block;border-radius:14px;border:1px solid var(--line);margin:10px 0}
+.steps{display:flex;gap:4px;margin:10px 0}.steps div{flex:1;text-align:center;font-size:12px;color:var(--sub);border-top:4px solid var(--line);padding-top:4px}
+.steps div.done{border-color:var(--ok)}.steps div.now{border-color:var(--acc);color:var(--acc);font-weight:700}
+.tip{border-left:3px solid var(--ok);background:#1a2420;border-radius:8px;padding:8px 10px;margin:8px 0;font-size:14px}
+.tip b{color:var(--ok)}
+.ico{width:28px;height:28px;vertical-align:middle;margin-right:10px;flex:none}
+button.spot{display:flex;align-items:center;text-align:left}
+.way{display:flex;align-items:center;text-align:left}.way b{display:block}.way span{display:block;font-size:13px;color:var(--sub)}
+.board{display:flex;gap:6px;margin:8px 0}.board div{flex:1;text-align:center;border:1px dashed var(--line);border-radius:10px;padding:8px 2px;font-size:13px}
+.board div.mine{border-color:var(--acc)}.board div.in{border-style:solid;border-color:var(--ok)}
+.map{display:flex;gap:6px;margin:8px 0}.map div{flex:1;text-align:center;border:1px solid var(--line);border-radius:10px;padding:6px;font-size:13px}.map div.mine{border-color:var(--acc);color:var(--acc)}
+.banner{border-color:var(--acc);color:var(--acc);font-size:14px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div id="top" hidden><div><div id="phaseName"></div><div class="sub" id="who"></div></div><div id="timer"></div></div>
+<main id="view"></main>
+<div id="host" hidden></div>
+<script>
+/* ───────── 설정 (비워 두면 시험 모드) ───────── */
+const FIREBASE_CONFIG = {apiKey:"AIzaSyDfNutPBdLeWTinsZ5ZiJgiVho0ZGiabgE",authDomain:"trpg-a24a9.firebaseapp.com",databaseURL:"https://trpg-a24a9-default-rtdb.asia-southeast1.firebasedatabase.app",projectId:"trpg-a24a9",appId:"1:443344584485:web:d41915f073514fd994e4cc"}; // {apiKey:"...",databaseURL:"https://....firebasedatabase.app",projectId:"..."}
+const WORKER_URL = "";        // "https://이름.계정.workers.dev" — 비우면 AI 없이 미리 쓴 글 사용
+
+/* ───────── 시험용 이야기 (본편과 무관: 폭설 속 간이역) ───────── */
+const G=["G1","G2","G3"];
+const AREA={G1:"대합실",G2:"역무실",G3:"승강장 대기실"};
+const OPENING="폭설로 막차가 끊긴 밤, 작은 간이역입니다. 휴대폰 통화와 인터넷은 되지 않고, 이 역 안에서 9대의 휴대폰만 서로 연결됩니다. 역을 나갈 방법을 찾아야 합니다.";
+const QUESTION_LINE="오늘 밤 집에 가면 제일 먼저 하고 싶은 것은?";
+const R1={
+ G1:{pieces:["대합실 천장 전광판에 초록 글씨가 떠 있다. ‘23:40 막차 출발 완료’. 매표소 셔터는 바닥에서 한 뼘쯤 덜 닫혀 있고, 틈으로 노트 한 권이 삐져나와 있다.",
+   "벽에 운행 통제 안내문이 붙어 있다. ‘오늘 21시 이후 이 노선의 모든 열차 운행 중지’. 안내문 아래에는 젖은 검은 우산 하나가 접히지 않은 채 기대어 있다.",
+   "문 앞 바닥에 젖은 종이 승차권 한 장이 떨어져 있다. 오늘 날짜와 23시 40분 개찰 도장이 선명하다. 문 옆 인터폰에는 작은 녹색 불이 켜져 있다."],
+  spots:[["A","셔터 틈의 노트","오늘 자 근무일지다. 20시 50분 칸에 ‘제설 중단, 통제 전환’. 23시 40분 칸에는 같은 글씨로 ‘아홉 명 탑승 대기’라고만 적혀 있다."],
+   ["B","검은 우산","손잡이가 아직 차갑다. 천 안쪽 흰 테이프에 ‘승객 대여용’이라고 적혀 있다. 우산 끝의 물기가 문 쪽으로 가늘게 이어지다 끊긴다."],
+   ["C","녹색 불의 인터폰","수화기를 들자 잡음 사이로 기계음이 일정하게 울린다. 통화 버튼 옆에 손으로 적은 쪽지가 있다. ‘야간에는 검표기가 따로 움직임’."]],
+  eventText:"닫힌 매표소 안쪽에서 인쇄기 소리가 납니다. 셔터 아래로 영수증 한 장이 미끄러져 나옵니다.",
+  clue:"00시 05분 임시 검표 완료, 승객 9인. 승차 신호는 손전등, 세 명당 한 번.",
+  choices:[["A","살피기","매표소 안쪽 인쇄기의 남은 기록지를 확인한다","기록지를 당겨 보니 자정 이후의 검표 기록이 두 줄 더 있습니다. 열차 번호 칸은 비어 있고, 승객 수는 모두 아홉 명입니다."],
+   ["B","나서기","인터폰 호출 버튼을 눌러 응답을 시도한다","호출 버튼을 누르자 잡음이 잦아듭니다. 반대편에서 종이 넘기는 소리와 바람 소리가 들립니다."],
+   ["C","잇기","승차권의 시각을 다른 구역의 정보와 맞춰 본다","승차권과 영수증을 나란히 놓자 뒷면의 잉크 번짐이 똑같습니다. 같은 기계에서 나온 종이입니다."]],
+  link:"역무실 조에게 물어보세요. “그쪽에 승강장 이야기가 나온 것이 있나요?”"},
+ G2:{pieces:["역무실 문에 팻말이 걸려 있다. ‘20시 이후 무인 운영’. 문은 잠기지 않았고, 안쪽 형광등 하나가 켜져 있다.",
+   "책상 위 유리컵에 보리차가 반쯤 담겨 있다. 컵에서 옅은 김이 올라온다. 컵 옆에는 뚜껑이 열린 볼펜이 놓여 있다.",
+   "의자 등받이에 역무원 외투가 걸려 있다. 어깨에 내려앉은 눈이 아직 녹지 않았다. 외투 주머니가 네모나게 불룩하다."],
+  spots:[["A","유리컵과 책상","컵 아래 메모지에 동그란 자국이 여러 겹 남아 있다. 마지막 줄에 ‘손님 오면 먼저 녹음 들려줄 것’이라고 적혀 있다."],
+   ["B","젖은 외투","안쪽 명찰은 비어 있다. 소매 끝에 검표용 파란 잉크가 묻어 있다. 주머니 겉면은 아직 차갑다."],
+   ["C","벽의 시계","시계는 분침까지 정확히 움직인다. 시계 아래 달력의 오늘 날짜에만 작은 동그라미가 쳐져 있다."]],
+  eventText:"외투 주머니에서 지직 소리가 납니다. 작은 무전기의 녹음이 저절로 재생됩니다.",
+  clue:"녹음: “임시 열차는 제설차가 지나가고 25분 뒤, 눈을 치운 승강장에 섭니다.”",
+  choices:[["A","살피기","책상 서랍을 열어 기록을 찾아본다","서랍 안에는 날짜별로 묶인 승차권 꾸러미가 있습니다. 오늘 묶음만 고무줄이 풀려 있습니다."],
+   ["B","나서기","무전기의 송신 버튼을 누르고 말을 건다","송신 버튼을 누르자 멀리서 같은 잡음이 되돌아옵니다. 누군가 숨을 고르는 소리가 섞여 있습니다."],
+   ["C","잇기","녹음 내용을 다른 구역의 정보와 맞춰 본다","녹음을 다시 듣자 끝부분에 ‘시간은 밖에서 확인하세요’라는 말이 작게 남아 있습니다."]],
+  link:"승강장 조에게 물어보세요. “그쪽에 시각이 적힌 것이 있나요?”"},
+ G3:{pieces:["승강장 대기실 창밖으로 눈이 발목 높이까지 쌓여 있다. 선로도 하얗게 덮여 바퀴 자국 하나 없다.",
+   "대기실 벽에 안내판이 붙어 있다. ‘선로 제설 전에는 열차 진입 불가’. 안내판 아래 난로는 꺼진 채 식어 있다.",
+   "창 너머 선로 신호등에 초록 불이 들어와 있다. 유리창에는 안쪽에서 손바닥으로 김을 닦아 낸 자국이 둥글게 남아 있다."],
+  spots:[["A","식은 난로","난로 옆 바구니에 마른 장갑 한 켤레가 가지런히 놓여 있다. 바구니 손잡이에 ‘기다리는 분 쓰세요’라고 적혀 있다."],
+   ["B","창문의 자국","닦인 자리에서는 선로 오른쪽 끝까지 보인다. 눈 위에 작은 불빛이 규칙적으로 비쳤다 사라진다."],
+   ["C","출입문 옆 선반","선반에 손전등이 놓여 있다. 건전지가 새것이고, 손잡이가 여러 사람 손에 닳아 반들거린다."]],
+  eventText:"벽의 낡은 팩스가 켜지더니 종이 한 장을 천천히 밀어냅니다.",
+  clue:"제설차 작업표: 00시 15분 통과. 눈을 다 치운 곳은 2번 승강장뿐.",
+  choices:[["A","살피기","창밖 신호등과 선로를 자세히 살펴본다","초록 불은 깜빡이지 않고 고정되어 있습니다. 선로 저편에서 낮은 엔진 소리가 아주 작게 들립니다."],
+   ["B","나서기","승강장 문을 열고 눈 위를 확인한다","문을 열자 찬 바람이 들어옵니다. 선로 쪽에 누군가 눈을 한 줄로 치워 둔 길이 있습니다."],
+   ["C","잇기","작업표를 다른 구역의 기록과 맞춰 본다","작업표 구석에 검표 도장 자리가 비어 있습니다. 도장은 다른 곳에서 찍는 것으로 보입니다."]],
+  link:"대합실 조에게 물어보세요. “그쪽에 열차를 타는 방법이 적힌 것이 있나요?”"}
+};
+const VOICE={line:"“거기 누구 계세요? 소리가 들려서요. 아홉 분… 맞으시죠?”",
+ replies:[["네, 아홉 명이에요","“다행이다. 그럼 표는 제대로 뽑힌 거네요.”"],["누구세요?","“여기서 밤마다 표를 끊는 사람이에요. 이름은 나중에요.”"],["열차가 오긴 해요?","“와요. 놓치지만 않으면요.”"]]};
+const PUZZLE={title:"아홉 명이 열차를 타려면?",
+ slots:{G1:{q:"어느 승강장에서",opts:["1번 승강장","2번 승강장","3번 승강장","대합실 앞"],a:1},
+  G2:{q:"몇 시에",opts:["23시 40분","00시 00분","00시 15분","00시 40분"],a:3},
+  G3:{q:"어떤 신호로",opts:["손전등 한 번","손전등 두 번","손전등 세 번","손전등 아홉 번"],a:2}},
+ hint:{G1:"역무실 ‘녹음’의 승강장 설명과 승강장 조의 ‘작업표’를 다시 듣고 맞춰 보세요.",
+  G2:"승강장 조 ‘작업표’의 시각과 역무실 ‘녹음’의 25분을 함께 계산해 보세요.",
+  G3:"대합실 ‘영수증’의 신호 방법과 우리 인원수를 함께 보세요."},
+ explain:"2번 승강장(눈을 다 치운 곳), 00시 40분(00시 15분에서 25분 뒤), 손전등 세 번(9명, 세 명당 한 번). 전광판의 23시 40분은 도착 시각이 아니었습니다."};
+const SYMBOLS=["M10 60 L50 15 L70 45 L110 20","M10 20 L50 60 L70 30 L110 55","M15 15 L60 40 L15 65 M60 40 L110 40","M10 40 L50 40 L80 10 M50 40 L80 70","M20 65 L20 15 L65 15 L105 60","M15 20 L105 20 L60 65 L60 40"];
+const SYM_ANSWER=0, SYM_OPTIONS=[1,0,4,3];
+const sym=i=>`<svg class="sym" viewBox="0 0 120 80" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="${SYMBOLS[i]}"/></svg>`;
+
+/* ───────── 그림 (분위기용: 정답 근거는 글에만 있음) ───────── */
+const flakes=Array.from({length:40},(_,i)=>`<circle cx="${(i*97)%360}" cy="${(i*53)%150}" r="${1+i%3*.5}" fill="#fff" opacity="${.25+i%4*.12}"/>`).join("");
+const R=(x,y,w,h,f,x2="")=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${f}" ${x2}/>`;
+const SCENES={
+ station:R(0,0,360,150,"#1b2438")+R(0,118,360,32,"#dfe6ee")+`<path d="M90 60 L180 28 L270 60 Z" fill="#6b4f3f"/>`+R(105,60,150,60,"#8a6b52")+R(122,75,30,26,"#ffd98a")+R(208,75,30,26,"#ffd98a")+R(167,82,26,38,"#3b2b22")+R(40,50,4,70,"#555f70")+`<circle cx="42" cy="48" r="7" fill="#ffd98a"/><path d="M0 132 H360 M0 142 H360" stroke="#7b8494" stroke-width="2"/>`+flakes,
+ G1:R(0,0,360,150,"#2a2f3a")+R(0,115,360,35,"#3a3330")+R(24,14,140,28,"#0c120e",'rx="4"')+`<path d="M36 28 h20 m10 0 h34 m10 0 h38" stroke="#6fe08f" stroke-width="5" stroke-dasharray="6 3"/>`+R(200,40,100,75,"#4a5260")+R(208,48,84,52,"#8b939f")+`<path d="M208 58 h84 M208 68 h84 M208 78 h84 M208 88 h84" stroke="#616977" stroke-width="2"/>`+R(230,97,34,7,"#efe6cf")+`<path d="M70 70 q28 -30 56 0 Z" fill="#111"/><path d="M98 68 v45 q0 8 -8 6" stroke="#999" stroke-width="3" fill="none"/>`+R(318,55,22,36,"#222",'rx="4"')+`<circle cx="329" cy="64" r="4" fill="#6fe08f"/>`+R(150,126,34,14,"#efe6cf",'transform="rotate(-8 167 133)"'),
+ G2:R(0,0,360,150,"#33302b")+R(120,0,120,8,"#fff3c4")+`<path d="M120 8 L70 110 H290 L240 8 Z" fill="#fff3c4" opacity=".08"/>`+R(60,95,170,10,"#7a5a3d")+R(72,105,8,45,"#5c432d")+R(210,105,8,45,"#5c432d")+R(100,68,24,27,"#dfe9f0",'opacity=".5"')+R(102,80,20,13,"#b07a35")+`<path d="M107 62 q-6 -8 0 -16 M117 62 q-6 -8 0 -16" stroke="#ddd" stroke-width="2" fill="none" opacity=".6"/>`+R(140,88,36,7,"#efe6cf")+R(260,70,8,80,"#5c432d")+`<path d="M242 74 L264 66 L288 74 L296 130 L236 130 Z" fill="#1f2b45"/><path d="M244 76 q20 -10 42 0" stroke="#fff" stroke-width="5" fill="none"/>`+R(268,100,16,14,"#31456c")+`<circle cx="320" cy="38" r="20" fill="#eee"/><path d="M320 38 L310 31 M320 38 L334 30" stroke="#222" stroke-width="3"/>`,
+ G3:R(0,0,360,150,"#2b323b")+R(60,14,200,88,"#16203a")+R(60,78,200,24,"#dfe6ee")+`<path d="M90 102 L150 78 M170 102 L170 78" stroke="#9aa4b4" stroke-width="2"/><g transform="translate(60 14) scale(.55 .58)">${flakes}</g>`+`<circle cx="130" cy="52" r="18" fill="#cfe0ff" opacity=".22"/>`+R(222,34,8,48,"#555f70")+`<circle cx="226" cy="36" r="7" fill="#6fe08f"/>`+`<path d="M60 14 H260 V102 H60 Z M160 14 V102" fill="none" stroke="#8a6b52" stroke-width="5"/>`+R(286,78,44,52,"#2a2a2a",'rx="6"')+R(304,20,9,58,"#444")+R(294,92,28,16,"#111")+R(14,104,38,6,"#7a5a3d")+R(20,94,24,10,"#8a93a5",'rx="4"')};
+SCENES.room=R(0,0,360,150,"#2c2f38")+R(0,120,360,30,"#40342c")+R(36,26,70,56,"#dfe6ee")+`<path d="M71 26 V82 M36 54 H106" stroke="#8a6b52" stroke-width="4"/>`+R(150,32,56,40,"#8a6b52",'transform="rotate(-6 178 52)"')+R(158,40,40,24,"#cfd8e3",'transform="rotate(-6 178 52)"')+R(270,22,58,98,"#6b4f3f")+`<circle cx="318" cy="74" r="4" fill="#d9b473"/>`+R(240,66,18,26,"#222")+R(118,100,22,22,"#9a5b42")+`<path d="M129 100 q-18 -18 -8 -30 q10 8 8 30 q2 -26 16 -28 q4 18 -16 28" fill="#5f8f62"/>`;
+const scene=k=>`<svg class="scene" viewBox="0 0 360 150">${SCENES[k]}</svg>`;
+const ICONS={G1A:"M5 3h12l2 2v16H5z M8 8h8 M8 12h8 M8 16h5",G1B:"M3 12a9 9 0 0 1 18 0z M12 12v7a2 2 0 0 1-4 0",G1C:"M6 3h4l2 5-3 2a10 10 0 0 0 5 5l2-3 5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 4 5a2 2 0 0 1 2-2",
+ G2A:"M6 6h10l-1 14H7z M16 9h2a3 3 0 0 1 0 6h-3",G2B:"M9 3l3 3 3-3 5 3-2 6-1-1v10H7V11l-1 1-2-6z",G2C:"M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18 M12 7v5l4 2",
+ G3A:"M5 9h14v10H5z M9 9V3h3v6 M8 14h8 M7 19v2 M17 19v2",G3B:"M4 4h16v16H4z M12 4v16 M4 12h16",G3C:"M4 9h9l6-4v14l-6-4H4z M7 9v6",
+ "살피기":"M10 4a6 6 0 1 0 0 12a6 6 0 1 0 0-12 M15 15l6 6","나서기":"M8 12V5a2 2 0 0 1 4 0v5 4a2 2 0 0 1 4 0 3 2 0 0 1 4 1v2c0 3-2 5-5 5h-3c-3 0-4-2-7-7a2 2 0 0 1 3-2z","잇기":"M9 15l6-6 M8 11l-3 3a4 4 0 0 0 5 5l3-3 M16 13l3-3a4 4 0 0 0-5-5l-3 3"};
+const ico=k=>`<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="#d9b473" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${ICONS[k]}"/></svg>`;
+const steps=(list,now)=>`<div class="steps">${list.map((t,i)=>`<div class="${i<now?"done":i===now?"now":""}">${i+1}. ${t}</div>`).join("")}</div>`;
+const tip=(t,ex)=>`<div class="tip">${t}${ex?`<br><b>예시</b> ${ex}`:""}</div>`;
+const GENERIC={"살피기":"천천히 둘러보자 방금까지 지나쳤던 것들이 다시 눈에 들어옵니다. 당장 달라진 것은 없지만, 이곳의 분위기가 한층 또렷해집니다.",
+ "나서기":"바로 행동에 옮기자 주변이 잠깐 반응하는 듯합니다. 당장 눈앞이 크게 달라지지는 않았지만, 이곳의 공기가 조금 바뀌었습니다.",
+ "잇기":"가진 것을 다른 곳의 이야기와 나란히 놓아 봅니다. 아직 다 맞지는 않지만, 서로 이어지는 부분이 있을 것 같습니다."};
+const WAYS=[["살피기","자세히 보거나 찾아보기"],["나서기","직접 만지고, 움직이고, 말 걸기"],["잇기","다른 조의 정보와 맞춰 보기"]];
+const EXAMPLES={G1:["우산을 끝까지 펼쳐 안쪽을 확인한다","매표소 셔터를 두드려 사람을 부른다","근무일지의 시각을 다른 조 기록과 비교한다"],
+ G2:["달력의 지난 장을 넘겨 본다","외투를 들어 올려 흔들어 본다","메모의 ‘녹음’ 이야기를 다른 조에 물어본다"],
+ G3:["난로 뒤쪽을 들여다본다","손전등을 켜서 창밖을 비춘다","눈 위의 불빛을 다른 조 단서와 맞춰 본다"]};
+
+/* ───────── 튜토리얼: 모아서 풀기 → 물어보기 → 직접 해 보기 ───────── */
+const TUT={start:"낯선 방에서 눈을 떴습니다. 문은 닫혀 있고, 탁자 위 상자에 세 자리 번호 자물쇠가 걸려 있습니다.",
+ pieces:{G1:"창가에 놓인 쪽지: “자물쇠는 파랑, 노랑, 빨강 순서.”",G2:"화분 밑에 낀 쪽지: “파랑은 2, 노랑은 7.”",G3:"벽에 붙은 쪽지: “빨강은 5.”"},code:"275",
+ hello:"“아, 상자가 열렸네요. 저는 스피커로만 말할 수 있어요. 궁금한 걸 물어보세요.”",
+ talk:[[/문|나가|나갈|탈출|열|방법|어떻게|뭐 ?해|할 ?일|힌트|도와|밖|끝|이동/,"“문은 번호가 아니라 손으로 열어요. 이 방의 창문, 화분, 액자 중 하나를 잘 다뤄 보세요.”",true],
+  [/누구|이름|당신|너|정체|목소리|사람|몇 ?명|우리|주혁/,"“여러분을 기다리던 사람이에요. 이름은 아직 말할 수 없어요.”"],
+  [/어디|여기|장소|방|왜|무슨 ?일|어찌|상황|시간|언제/,"“잠깐 머무는 방이에요. 나가는 방법은 알려 드릴 수 있어요.”"]],
+ other:"“그건 아직 답할 수 없어요. 여기서 나가는 방법을 물어보세요.”",
+ door:"“시간이 없으니 먼저 말할게요. 창문, 화분, 액자 중 하나를 잘 다뤄 보세요.”",
+ success:"액자를 움직이자 뒤에서 작은 버튼이 드러납니다. 버튼을 누르자 문이 열립니다.",
+ none:"잠깐 살펴보았지만 특별한 반응은 없습니다. 스피커가 말한 창문, 화분, 액자 중 하나에 손을 대어 보세요.",
+ auto:"모두가 방을 둘러보다가 액자 뒤의 버튼을 찾았습니다. 문이 열립니다.",
+ choice:"문이 열렸습니다. 나가기 전에 테이블 위의 작은 스피커를 어떻게 할까요? 정답은 없습니다.",
+ picks:[["스피커를 챙겨 간다","스피커를 품에 챙기자 작은 신호음이 한 번 울립니다. 목소리가 앞으로도 가까이 들릴 것 같습니다."],
+  ["자리에 두고 문을 나선다","스피커를 두고 문을 나서자 복도 끝 스피커에서 같은 잡음이 이어집니다. 길 안내가 시작됩니다."]]};
+/* 직접 행동 판정: 거친 행동 → 관찰 → 조작 → 다른 사물 → 그 밖 */
+function judge(v){
+ const frame=/액자|그림|사진/.test(v), rough=/던지|던져|던진|던질|깨|깬|부수|부숴|부순|걷어차|발로|때리|때려|때린|찢|망가/.test(v);
+ const touch=/만지|만져|만진|만질|잡|(?<!둘러|들여)(?:든다|들어|들기)|떼|뗀|내리|내려|내린|돌리|돌려|돌린|밀|당기|당겨|당긴|똑바로|바로|고치|고쳐|고친|걸어|건다|치우|치워|치운|움직|옮|뒤|누르|눌러|누른|열|벗/.test(v);
+ const look=/보|본|볼|봐|살피|살펴|살핀|구경|쳐다|비추|비춰|확인|관찰/.test(v);
+ if(rough&&(frame||/창|화분/.test(v)))return["세게 건드렸지만 단단히 고정되어 움직이지 않습니다. 조금 더 조심해서 다뤄 볼까요?"];
+ if((frame||/버튼/.test(v))&&touch)return[TUT.success,true];
+ if((frame||/벽/.test(v))&&look)return["가까이 보니 액자가 살짝 삐뚤어져 있고, 뒤쪽에 작은 틈이 보입니다. 손으로 움직여 볼까요?"];
+ if(/창|유리|밖/.test(v))return["창밖은 하얗게 흐립니다. 유리에 비친 뒤쪽 벽의 액자가 삐뚤게 걸려 있습니다."];
+ if(/화분|식물|흙|잎|꽃/.test(v))return["흙 속에는 아무것도 없습니다. 고개를 들자 벽의 액자가 삐뚤게 걸려 있습니다."];
+ if(/상자|스피커|소리/.test(v))return["상자 안에는 스피커뿐입니다. 스피커의 선은 벽의 액자 쪽으로 이어져 있습니다."];
+ if(/문|손잡이|잠금/.test(v))return["손잡이는 돌아가지 않습니다. 문 옆 벽의 액자가 삐뚤게 걸려 있습니다."];
+ return[TUT.none];
+}
+const tutState=()=>ROOM.tut||{};
+const list=o=>Object.keys(o||{}).sort().map(k=>o[k]);
+const COOL=3000;
+function tutDo(fn){inRoomPhase(r=>{const t=r.tut||={},now=store.now();if(t.at&&now-t.at<COOL)return false;if(fn(t)===false)return false;t.at=now})}
+const tutCode=v=>tutDo(t=>{if(t.open)return false;if(v===TUT.code)t.open=true;else{t.wrong=(t.wrong||0)+1;if(t.wrong>=3)t.open=true}});
+const tutAsk=q=>tutDo(t=>{if(!t.open||t.door)return false;const log=t.talk||={},n=Object.keys(log).length;
+ const m=TUT.talk.find(x=>x[0].test(q)),last=n>=3&&!(m&&m[2]);
+ log["m"+String(n).padStart(2,"0")]={q,a:last?TUT.door:m?m[1]:TUT.other,by:me().name};if(last||m?.[2])t.door=true});
+const tutAct=v=>tutDo(t=>{if(!t.door||t.exit)return false;const log=t.acts||={},n=Object.keys(log).length;
+ const [msg,ok]=judge(v),last=n>=2&&!ok;
+ log["m"+String(n).padStart(2,"0")]={q:v,a:last?TUT.auto:msg,by:me().name};if(last||ok)t.exit=true});
+const tutPick=i=>tutDo(t=>{if(!t.exit||t.done)return false;t.pick=i;t.done=true});
+const chat=log=>list(log).map(x=>card(`<div class="sub">${esc(x.by)}: ${esc(x.q)}</div>${esc(x.a)}`)).join("");
+function tutorialView(g){
+ const t=tutState(),stage=t.done?4:t.exit?3:t.door?2:t.open?1:0;
+ let h=steps(["모아서 풀기","물어보기","직접 해 보기","선택하기"],stage)+scene("room")+(stage?"":card(esc(TUT.start)));
+ const turn=card("한 사람씩 번갈아 입력하거나, 함께 정한 뒤 한 명이 눌러 주세요.","sub")+(draft.warn?card(esc(draft.warn),"banner"):"");
+ if(stage===0){
+  h+=tip("조마다 쪽지가 다릅니다. <b>화면을 보여주지 말고 말로</b> 모아서 번호를 맞추세요.","“저희 쪽지에는 색깔 순서가 적혀 있어요.”");
+  h+=card(`<h2>우리 조(${g})의 쪽지</h2>${TUT.pieces[g]}`);
+  if(t.wrong)h+=card("열리지 않습니다. 순서와 세 색의 숫자를 모두 모았는지 확인해 보세요.","banner");
+  return h+turn+card(`<input id="tc" inputmode="numeric" maxlength="3" placeholder="세 자리 숫자" value="${esc(draft.tc||"")}"><button class="main" data-act="tc">자물쇠 돌리기</button><div class="sub">세 번 틀리면 자동으로 열립니다.</div>`);
+ }
+ h+=card(`자물쇠 번호는 <b>${TUT.code}</b>. 상자 안의 스피커가 켜집니다.`,"banner")+card(esc(TUT.hello),"voice")+chat(t.talk);
+ if(stage===1)return h+tip("정해진 선택지가 없습니다. <b>궁금한 것을 직접</b> 물어보고, 이곳을 나가는 방법도 알아내 보세요.","“여기는 어디예요?” / “어떻게 나가요?”")+turn+
+  card(`<input id="tq" maxlength="40" placeholder="목소리에게 할 질문" value="${esc(draft.tq||"")}"><button class="main" data-act="tq">물어보기</button>`);
+ h+=chat(t.acts);
+ if(stage===2)return h+tip("이번에는 <b>무엇을 어떻게 할지</b> 직접 쓰세요. ‘대상 + 행동’으로 쓰면 됩니다.","“화분을 들어 본다”")+turn+
+  card(`<input id="ta" maxlength="40" placeholder="우리가 할 행동" value="${esc(draft.ta||"")}"><button class="main" data-act="ta">해 보기</button>`);
+ if(stage===3)return h+tip("이번에는 <b>정답이 없습니다.</b> 함께 정한 뒤 대표 1명이 눌러 주세요.")+card(esc(TUT.choice),"banner")+TUT.picks.map((p,i)=>`<button class="opt" data-tpick="${i}">${p[0]}</button>`).join("")+(draft.warn?card(esc(draft.warn),"banner"):"");
+ return h+card(esc(TUT.picks[t.pick??1][1]),"voice")+card(`<h2>문이 열렸습니다</h2>이 게임은 이렇게 진행합니다.<br>① 흩어진 단서를 <b>말로 모아</b> 풀기<br>② 궁금한 것은 <b>등장인물에게 묻기</b><br>③ 선택지가 없으면 <b>직접 행동 쓰기</b><br>④ <b>정답 없는 선택</b>에 따라 이야기 바꾸기<div class="sub">본편은 기회가 정해져 있으니 무엇을 먼저 할지 상의하세요.</div>`,"banner");
+}
+
+/* ───────── 단계 (분) ───────── */
+const PHASES=[["lobby","대기실",0],["intro","도입",5],["tutorial","튜토리얼 (거실)",10],["r1_room","R1 조별 방",20],["r1_hall","R1 거실",15],["end","시험 끝",0]];
+const pInfo=id=>PHASES.find(p=>p[0]===id);
+/* ───────── 저장소: Firebase 또는 로컬 ───────── */
+let store;
+const clone=o=>o==null?o:JSON.parse(JSON.stringify(o));
+function setPath(o,path,v){const k=path.split("/"),last=k.pop();let c=o;for(const x of k)c=c[x]??={};c[last]=v;}
+function localStore(){
+ const key=c=>"trpg_room_"+c, subs=[];
+ const read=c=>JSON.parse(localStorage.getItem(key(c))||"null");
+ const write=(c,v)=>{localStorage.setItem(key(c),JSON.stringify(v));subs.forEach(s=>s.c===c&&s.f(clone(v)))};
+ addEventListener("storage",e=>subs.forEach(s=>e.key===key(s.c)&&s.f(read(s.c))));
+ const locked=f=>navigator.locks?navigator.locks.request("trpg",f):Promise.resolve().then(f);
+ return{local:true,now:()=>Date.now(),
+  get:async c=>read(c),
+  watch:(c,f)=>{subs.push({c,f});f(read(c))},
+  tx:(c,fn)=>locked(()=>{const n=fn(read(c));if(n!==undefined)write(c,n)}),
+  set:(c,path,v)=>locked(()=>{const r=read(c);if(!r)return;setPath(r,path,v);write(c,r)})};
+}
+async function firebaseStore(){
+ for(const m of["app","database"])await new Promise((ok,no)=>{const s=document.createElement("script");s.src=`https://www.gstatic.com/firebasejs/10.12.2/firebase-${m}-compat.js`;s.onload=ok;s.onerror=no;document.head.append(s)});
+ firebase.initializeApp(FIREBASE_CONFIG);
+ const db=firebase.database(),ref=c=>db.ref("rooms/"+c);let off=0;
+ db.ref(".info/serverTimeOffset").on("value",s=>off=s.val()||0);
+ return{local:false,now:()=>Date.now()+off,
+  get:async c=>(await ref(c).get()).val(),
+  watch:(c,f)=>ref(c).on("value",s=>f(s.val())),
+  tx:(c,fn)=>ref(c).transaction(cur=>{const n=fn(clone(cur));return n===undefined?(cur===null?null:undefined):n}),
+  set:(c,path,v)=>ref(c).child(path).set(v)};
+}
+
+/* ───────── 상태 ───────── */
+let ME=null,CODE=null,ROOM=null,lastKey="",draft={},draftPhase="",msg="";
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const idStore=()=>store.local?sessionStorage:localStorage;
+const me=()=>ROOM?.players?.[ME];
+const isHost=()=>ROOM?.meta.hostId===ME;
+const rid=()=>Math.random().toString(36).slice(2,10);
+const members=(r,g)=>Object.entries(r.players||{}).filter(([,p])=>p.group===g).map(([id])=>id);
+const remaining=()=>{const m=ROOM.meta,d=m.durationSec;if(!d)return null;return m.pausedLeft!=null?m.pausedLeft:Math.max(0,Math.ceil(d-(store.now()-m.startedAt)/1000))};
+const found=g=>Object.keys(ROOM.inv?.[g]||{});
+const clueReady=g=>found(g).length>=2||ROOM.meta.phase!=="r1_room";
+const pw=()=>localStorage.getItem("trpg_pw")||"";
+
+/* ───────── 방 ───────── */
+async function createRoom(name){
+ const speed=Math.max(1,Number(new URLSearchParams(location.search).get("speed"))||1);
+ const pid=rid();let code;
+ do{code=String(100000+Math.floor(Math.random()*900000))}while(await store.get(code));
+ await store.tx(code,cur=>cur?undefined:{meta:{hostId:pid,phase:"lobby",speed,startedAt:store.now(),durationSec:0},players:{[pid]:{name,group:"G1",seen:store.now()}}});
+ enter(code,pid);
+}
+async function joinRoom(code,name){
+ if(!/^\d{6}$/.test(code))return fail("방 번호 6자리를 입력하세요.");
+ const room=await store.get(code);
+ if(!room)return fail("방을 찾을 수 없습니다.");
+ const same=Object.entries(room.players||{}).find(([,p])=>p.name===name);
+ if(same){if(store.now()-same[1].seen<45000)return fail("같은 이름이 접속 중입니다.");return enter(code,same[0])}
+ const pid=rid();let full=false;
+ await store.tx(code,r=>{if(!r)return;const ps=r.players||={};if(Object.keys(ps).length>=9){full=true;return}
+  ps[pid]={name,group:[...G].sort((a,b)=>members(r,a).length-members(r,b).length)[0],seen:store.now()};return r});
+ if(full)return fail("방이 가득 찼습니다(9명).");
+ enter(code,pid);
+}
+let beat;
+function enter(code,pid){
+ CODE=code;ME=pid;msg="";
+ store.watch(code,r=>{ROOM=r;if(r?.players?.[pid])idStore().setItem("trpg_me",JSON.stringify({roomCode:code,playerId:pid}));draw()});
+ const ping=()=>ROOM?.players?.[ME]&&store.set(CODE,`players/${ME}/seen`,store.now());
+ ping();clearInterval(beat);beat=setInterval(ping,15000);
+ addEventListener("visibilitychange",()=>{if(!document.hidden){ping();draw()}});
+}
+const fail=t=>{msg=t;lastKey="";draw()};
+
+/* ───────── 진행 ───────── */
+function canAdvance(r){
+ const p=r.meta.phase,left=r.meta.durationSec?remaining():null;
+ if(p==="lobby")return Object.keys(r.players||{}).length>=3&&G.every(g=>members(r,g).length);
+ if(p==="intro")return left===0||Object.values(r.players).every(x=>x.opening);
+ if(p==="tutorial")return left===0||!!r.tut?.done;
+ if(p==="r1_room")return left===0||G.every(g=>r.sub?.[g]);
+ if(p==="r1_hall")return left===0||!!r.quiz?.done;
+ return false;
+}
+function advance(){
+ const from=ROOM.meta.phase;
+ if(!isHost()||!canAdvance(ROOM))return;
+ store.tx(CODE,r=>{if(!r||r.meta.phase!==from)return;
+  const i=PHASES.findIndex(p=>p[0]===from),[id,,min]=PHASES[i+1];
+  if(id==="r1_room"){r.split={};G.forEach(g=>r.split[g]=members(r,g))} // 3조각 배분은 이때 한 번 고정
+  if(id==="r1_hall")r.ai={status:WORKER_URL?"pending":"off",at:store.now()};
+  (r.log||={})[id]=store.now();
+  r.meta={hostId:r.meta.hostId,speed:r.meta.speed,phase:id,startedAt:store.now(),durationSec:Math.ceil(min*60/r.meta.speed)};
+  return r}).then(async()=>{if(from==="r1_room"&&WORKER_URL){ROOM=await store.get(CODE);callAI()}});
+}
+const extend=()=>store.tx(CODE,r=>{if(!r||!r.meta.durationSec)return;const m=r.meta;
+ if(m.pausedLeft!=null){m.pausedLeft+=120;m.durationSec+=120}
+ else{const left=Math.max(0,m.durationSec-(store.now()-m.startedAt)/1000);m.startedAt=store.now();m.durationSec=Math.ceil(left)+120}
+ return r});
+const pause=()=>store.tx(CODE,r=>{if(!r||!r.meta.durationSec)return;const m=r.meta;
+ if(m.pausedLeft!=null){m.durationSec=m.pausedLeft;m.startedAt=store.now();delete m.pausedLeft}
+ else m.pausedLeft=Math.max(0,Math.ceil(m.durationSec-(store.now()-m.startedAt)/1000));
+ return r});
+const takeHost=()=>store.tx(CODE,r=>{if(!r)return;const h=r.players[r.meta.hostId];if(h&&store.now()-h.seen<45000)return;r.meta.hostId=ME;return r});
+
+/* ───────── AI: 방장 휴대폰이 대신 호출, 실패하면 미리 쓴 글 ───────── */
+const actionOf=(r,g)=>{const s=r.sub?.[g];if(!s)return{tag:"살피기",text:"잠시 상황을 지켜본다",pre:R1[g].choices[0][3]};
+ const c=s.choice?R1[g].choices.find(c=>c[0]===s.choice):R1[g].choices.find(c=>c[1]===s.tag);
+ return{tag:c[1],text:s.choice?c[2]:s.text,pre:s.choice?c[3]:GENERIC[c[1]],free:!s.choice}};
+let calling=false;
+async function callAI(){
+ if(calling||!WORKER_URL)return;calling=true;
+ const started=store.now();
+ await store.set(CODE,"ai",{status:"pending",at:started});
+ const payload={opening:OPENING,bridge_goal:"세 구역의 단서를 말로 모으게 한다",
+  groups:G.map(g=>{const a=actionOf(ROOM,g);return{id:g,area:AREA[g],action_text:a.text,tag:a.tag,facts:R1[g].pieces,granted_clue:R1[g].clue}})};
+ let err="";
+ for(let t=0;t<2;t++){
+  try{const res=await fetch(WORKER_URL.replace(/\/$/,"")+"/gm",{method:"POST",headers:{"content-type":"application/json"},
+     body:JSON.stringify({kind:"resolve",password:pw(),payload}),signal:AbortSignal.timeout(25000)});
+   const j=await res.json();if(!j.ok)throw new Error(j.error);
+   const d=j.data,by=Object.fromEntries((d.groups||[]).map(x=>[x.id,x.narration]));
+   if(!d.public||!G.every(g=>by[g]))throw new Error("응답 형식 오류");
+   await store.set(CODE,"ai",{status:"ok",public:d.public,groups:by,sec:Math.round((store.now()-started)/1000)});calling=false;return;
+  }catch(e){err=String(e.message||e).slice(0,200);if(/암호|출처/.test(err))break}
+ }
+ await store.set(CODE,"ai",{status:"fail",error:err});calling=false;
+}
+
+/* ───────── 조별 입력 ───────── */
+const inRoomPhase=fn=>{const phase=ROOM.meta.phase;return store.tx(CODE,r=>{if(!r||r.meta.phase!==phase)return;return fn(r)===false?undefined:r})};
+const investigate=id=>{const g=me().group;inRoomPhase(r=>{const box=(r.inv||={})[g]||={};if(box[id]||Object.keys(box).length>=2)return false;box[id]=true})};
+const pickSymbol=i=>{const g=me().group;inRoomPhase(r=>{const box=(r.symbol||={})[g]||={};if(box[ME]!=null)return false;box[ME]=i})};
+const submit=val=>{const g=me().group;inRoomPhase(r=>{const box=r.sub||={};if(box[g])return false;box[g]=val;(r.log||={})["sub_"+g]=store.now()})};
+const flag=(box,g)=>inRoomPhase(r=>{const b=r[box]||={};if(b[g])return false;b[g]=true});
+const symDone=(r,g)=>members(r,g).length<=1||!!r.symEnd?.[g]||Object.keys(r.symbol?.[g]||{}).length>=(r.split?.[g]?.length||members(r,g).length)-1;
+const reply=i=>inRoomPhase(r=>{if(r.reply!=null)return false;r.reply=i});
+const answer=v=>{const g=me().group;inRoomPhase(r=>{const q=r.quiz||={tries:0};q.slots||={};
+ if(q.done||q.slots[g]!=null)return false;q.slots[g]=v;
+ if(G.every(x=>q.slots[x]!=null)){
+  if(G.every(x=>q.slots[x]===PUZZLE.slots[x].a)){q.done=true;q.correct=true}
+  else{q.tries++;if(q.tries>=2)q.done=true;else delete q.slots}
+  if(q.done)(r.log||={}).quiz=store.now()}
+})};
+
+/* ───────── 화면 ───────── */
+const card=(h,x="")=>`<div class="card ${x}">${h}</div>`;
+const quizDone=()=>ROOM.quiz?.done||(ROOM.meta.phase==="r1_hall"&&remaining()===0)||ROOM.meta.phase==="end";
+function vault(g){
+ const d=R1[g],seen=d.spots.filter(s=>found(g).includes(s[0]));
+ let h=`<p><b>공통</b><br>${esc(OPENING)}</p><p><b>R1 상황 글 (${AREA[g]})</b><br>${d.pieces.map(esc).join("<br><br>")}</p>`;
+ if(seen.length)h+=`<p><b>살펴본 곳</b><br>${seen.map(s=>`${esc(s[1])}: ${esc(s[2])}`).join("<br><br>")}</p>`;
+ if(clueReady(g))h+=`<p><b>핵심 단서</b><br>${esc(d.clue)}</p><p><b>영수증 뒷면 기호</b></p>${Object.keys(ROOM.symbol?.[g]||{}).length||symDone(ROOM,g)||ROOM.meta.phase!=="r1_room"?sym(SYM_ANSWER):"<span class=sub>맞히기를 마치면 보입니다.</span>"}`;
+ if(quizDone())h+=`<p><b>공통 추리 해설</b><br>${esc(PUZZLE.explain)}</p>`;
+ return `<details class="card" id="vault" ${draft.vault?"open":""}><summary>단서 모음</summary>${h}</details>`;
+}
+function roomView(g){
+ const d=R1[g],split=ROOM.split?.[g]||[],idx=split.indexOf(ME),n=split.length||1,f=found(g),up=remaining()===0;
+ const mine=idx<0?[]:d.pieces.filter((_,i)=>i%n===idx), sub=ROOM.sub?.[g];
+ const stage=sub?4:up?3:!ROOM.read?.[g]?0:f.length<2?1:!symDone(ROOM,g)?2:3;
+ let h=steps(["읽기","살펴보기","단서·기호","행동 정하기"],stage)+scene(g);
+ if(stage===0){
+  h+=card(`<b>${g}(${AREA[g]} 조)</b>끼리 정해진 방으로 모이세요. 서로 화면을 보여주지 말고 <b>소리 내어</b> 읽어 주세요.`,"banner");
+  h+=tip("각자 받은 조각을 차례로 읽고, 조금이라도 걸리는 점을 한마디씩 말해 보세요.","“저는 이 부분이 제일 신경 쓰여요.”");
+ }
+ if(stage<=1){
+  h+=card(`<h2>내 조각</h2>${mine.map(esc).join("<br><br>")||"<span class=sub>배정된 조각이 없습니다. 아래 전체 보기를 눌러 주세요.</span>"}`);
+  h+=`<button data-act="all">${draft.all?"전체 조각 접기":"우리 조 전체 조각 보기 (다 읽은 뒤)"}</button>`;
+  if(draft.all)h+=card(d.pieces.map(esc).join("<br><br>"));
+ }
+ if(stage===0)return h+`<button class="main" data-act="read">조각을 모두 소리 내어 읽었어요</button><div class="sub">조원 모두 읽었는지 확인하고 눌러 주세요. 조 전체 화면이 넘어갑니다.</div>`;
+ if(stage<=2){
+  h+=card(`<h2>살펴보기 — 남은 기회 ${Math.max(0,2-f.length)}번</h2><div class="sub">조원과 상의해서 3곳 중 2곳을 누르세요.</div>${d.spots.map(([id,name,text])=>f.includes(id)?`<p>${ico(g+id)}<b>${esc(name)}</b><br>${esc(text)}</p>`
+   :`<button class="spot" data-spot="${id}" ${f.length>=2?"disabled":""}>${ico(g+id)}${esc(name)}</button>`).join("")}`);
+  if(stage===1)return h;
+ }
+ h+=card(`${esc(d.eventText)}<h2>핵심 단서</h2>${esc(d.clue)}`,"banner");
+ if(stage===2){
+  const picks=ROOM.symbol?.[g]||{};
+  if(idx===0)h+=card(`<h2>기호 설명하기</h2>영수증 뒷면의 기호입니다. 화면을 숨기고 <b>말로만</b> 설명하세요.${sym(SYM_ANSWER)}${tip("선의 방향과 꺾인 횟수를 말하면 쉽습니다.","(다른 모양이라면) “동그라미 안에 점이 하나 있어요.”")}`);
+  else h+=card(`<h2>기호 맞히기</h2>설명을 듣고 하나를 고르세요.`+(picks[ME]!=null?`${sym(picks[ME])}<div>${picks[ME]===SYM_ANSWER?"맞혔습니다.":"비슷하지만 다른 모양입니다."} 다른 조원을 기다립니다.</div>`
+    :`<div class="grid">${SYM_OPTIONS.map(i=>`<button data-sym="${i}">${sym(i)}</button>`).join("")}</div>`));
+  return h+`<button data-act="symEnd">기호 단계 마침</button><div class="sub">맞히기를 마친 뒤 눌러 주세요. 조 전체 화면이 넘어갑니다.</div>`;
+ }
+ if(sub)return h+card(`<h2>제출 완료</h2>${esc(actionOf(ROOM,g).text)}<div class="sub">${esc(sub.by)} 제출 · 살펴본 내용은 단서 모음에 있습니다.</div>`)+`<div id="others" class="card sub"></div>`;
+ const my=ROOM.symbol?.[g]?.[ME];
+ if(my!=null)h+=card(my===SYM_ANSWER?"기호를 맞혔습니다.":"고른 기호는 모양이 달랐습니다. 맞는 모양은 단서 모음에 있습니다.","sub");
+ h+=`<h2>우리 조의 행동 정하기</h2>`+tip("아래 셋 중 하나를 고르면 됩니다. 정답은 없고, 고른 행동에 따라 이야기가 달라집니다.","“나는 버튼 눌러 보고 싶은데, 다들 어때?”")+d.choices.map(([id,tag,t])=>`<button class="opt way ${draft.choice===id?"sel":""}" data-pick="${id}">${ico(tag)}<div><b>${tag}</b>${esc(t)}</div></button>`).join("");
+ h+=`<button data-act="freeOpen">${draft.freeOpen?"직접 쓰기 닫기":"위 셋 말고 직접 행동을 쓰고 싶다면? (눌러서 열기)"}</button>`;
+ if(draft.freeOpen)h+=card(`<textarea id="free" maxlength="80" placeholder="예: ${esc(EXAMPLES[g][0])}">${esc(draft.text||"")}</textarea>
+  <p><b>이 행동은 어떤 방식인가요?</b></p>
+  <div class="row">${WAYS.map(([t])=>`<button class="${draft.tag===t?"sel":""}" data-tag="${t}">${t}</button>`).join("")}</div>
+  <div class="sub">${WAYS.map(([t,x])=>`${t}: ${x}`).join("<br>")}</div>`);
+ if(draft.warn)h+=card(esc(draft.warn),"banner");
+ h+=draft.confirm?card(`<b>조원 모두 확인했나요?</b><div class="sub">제출하면 고칠 수 없습니다.</div><div class="row"><button data-act="cancel">다시 고르기</button><button class="main" data-act="send">최종 제출</button></div>`)
+  :`<button class="main" data-act="ask">제출하기</button>`;
+ return h+`<div id="others" class="card sub"></div>`;
+}
+function hallView(g){
+ const up=remaining()===0,told=up||G.every(x=>ROOM.told?.[x]);
+ let h=steps(["단서 전하기","결과·대답","함께 추리"],quizDone()?3:ROOM.reply!=null?2:told?1:0)+`<div><span class="tag">내 조: ${AREA[g]} 조</span></div>`;
+ if(!told){
+  h+=scene("station")+card("거실로 모이세요. 각 조 1명이 핵심 단서를 <b>화면 없이 말로</b> 전해 주세요.","banner")+
+   tip("외우지 않아도 됩니다. 중요한 숫자나 단어를 먼저 말해 주세요.","“저희 단서에는 신호 이야기가 있었어요. 다시 말할게요.”");
+  h+=ROOM.told?.[g]?card("우리 조는 전달했습니다. 다른 조의 이야기를 들어 주세요.","sub"):`<button class="main" data-act="told">우리 조는 말로 전달했어요</button>`;
+  return h+card(`전달을 마친 조: ${G.filter(x=>ROOM.told?.[x]).length} / 3`,"sub");
+ }
+ const ai=ROOM.ai||{status:"off"};
+ if(ai.status==="pending")return h+card("결과를 정리하는 중입니다…");
+ const a=actionOf(ROOM,g);
+ h+=card(`<h2>${AREA[g]}의 결과</h2>${ai.status==="ok"?esc(ai.groups[g]):(a.free?`직접 정한 행동: “${esc(a.text)}”<br>`:"")+esc(a.pre)}`);
+ if(ai.status==="ok")h+=card(`<h2>함께 본 것</h2>${esc(ai.public)}`);
+ else h+=card("<h2>함께 본 것</h2>세 곳에서 종이와 기계가 거의 동시에 움직였습니다. 누군가 이 밤의 열차를 준비하고 있는 듯합니다.");
+ if(a.tag==="잇기")h+=card(`<h2>다른 조에 물어볼 것</h2>${esc(R1[g].link)}`);
+ h+=card(`<h2>어디선가 들리는 목소리</h2><div class="sub">한 명이 목소리 역을 맡아 소리 내어 읽어 주세요.</div>${esc(VOICE.line)}`+(ROOM.reply!=null?`<p><b>우리의 대답:</b> ${esc(VOICE.replies[ROOM.reply][0])}</p><p>${esc(VOICE.replies[ROOM.reply][1])}</p>`
+   :`<div class="sub">9명이 함께 소리 내어 대답한 뒤, G1이 누릅니다.</div>${VOICE.replies.map(([t],i)=>`<button data-reply="${i}" ${g==="G1"?"":"disabled"}>${esc(t)}</button>`).join("")}`),"voice");
+ if(ROOM.reply==null&&!up&&!quizDone())return h;
+ const q=ROOM.quiz||{tries:0},s=PUZZLE.slots[g];
+ let p=`<h2>${esc(PUZZLE.title)}</h2>`;
+ if(quizDone())p+=`<b>${q.correct?"맞혔습니다.":"정답을 공개합니다."}</b><br>${esc(PUZZLE.explain)}`;
+ else{
+  if(q.tries)p+=`<div class="card banner">아직 맞지 않는 칸이 있습니다. ${esc(PUZZLE.hint[g])}</div>`;
+  p+=`<div class="board">${G.map(x=>`<div class="${x===g?"mine":""} ${q.slots?.[x]!=null?"in":""}">${PUZZLE.slots[x].q}<br><b>${q.slots?.[x]!=null?"제출됨":"?"}</b></div>`).join("")}</div>`+
+   (q.tries?"":tip("우리 칸의 답은 <b>여러 조의 단서를 합쳐야</b> 나옵니다.","“방금 말한 단서에 그 내용이 있었던 것 같은데, 한 번 더 말해 줄래?”"))+`<div>우리 조 담당 칸: <b>${esc(s.q)}</b></div>`;
+  p+=q.slots?.[g]!=null?`<div class="sub">“${esc(s.opts[q.slots[g]])}” 제출 — 다른 조를 기다립니다.</div>`
+   :s.opts.map((o,i)=>`<button class="opt ${draft.quiz===i?"sel":""}" data-quiz="${i}">${esc(o)}</button>`).join("")+`<button class="main" data-act="answer" ${draft.quiz==null?"disabled":""}>우리 칸 제출</button>`;
+ }
+ return h+card(p);
+}
+function view(){
+ if(!ROOM||!me())return `<h1>간이역의 밤 (R1 시험판)</h1>${msg?card(esc(msg),"banner"):""}${store.local?card("시험 모드: 이 브라우저의 탭끼리만 연결됩니다.","sub"):""}
+  ${card(`<div class="sub">이름</div><input id="name" maxlength="8" value="${esc(draft.name||"")}"><button class="main" data-act="create">방 만들기</button>
+  <div class="sub" style="margin-top:14px">방 번호</div><input id="code" inputmode="numeric" maxlength="6" value="${esc(draft.code||"")}"><button data-act="join">입장하기</button>`)}`;
+ const p=ROOM.meta.phase,g=me().group,ps=Object.values(ROOM.players);
+ if(p==="lobby")return scene("station")+`<h1>방 번호 ${CODE}</h1>${card(G.map(x=>`<b>${x} ${AREA[x]}</b> ${ps.filter(q=>q.group===x).map(q=>esc(q.name)).join(", ")||"<span class=sub>비어 있음</span>"}`).join("<br>"))}
+  <div class="row">${G.map(x=>`<button class="${x===g?"sel":""}" data-group="${x}">${x}</button>`).join("")}</div>${card(G.every(x=>ps.some(q=>q.group===x))&&ps.length>=3?"모두 준비되면 게임을 시작하세요.":"조마다 1명 이상 있어야 시작할 수 있습니다.","sub")}`+
+  (WORKER_URL&&isHost()?card(`<div class="sub">AI 방 암호 (방장만)</div><input id="pw" type="password" value="${esc(pw())}">`):"");
+ if(p==="intro")return scene("station")+card(esc(OPENING))+(me().opening?card(`적어 둔 한 줄: ${esc(me().opening)}`)
+  :card(`<h2>${esc(QUESTION_LINE)}</h2>${tip("짧게 한 줄이면 됩니다. 지금 떠오르는 대로 가볍게 적어 주세요.")}<input id="opening" maxlength="40" placeholder="예: 따뜻한 물로 씻기" value="${esc(draft.opening||"")}"><button class="main" data-act="opening">남기기</button>${draft.warn?`<div class="sub">${esc(draft.warn)}</div>`:""}`))+card(`제출 현황: ${ps.filter(q=>q.opening).length} / ${ps.length}명 완료`,"sub");
+ if(p==="tutorial")return tutorialView(g);
+ if(p==="r1_room")return vault(g)+roomView(g);
+ if(p==="r1_hall")return vault(g)+hallView(g);
+ const L=ROOM.log||{},m=(a,b)=>L[a]&&L[b]?`${Math.floor((L[b]-L[a])/60000)}분 ${Math.round((L[b]-L[a])/1000)%60}초`:"-";
+ return card(`<h2>R1 시험이 끝났습니다</h2>조별 방 전체: ${m("r1_room","r1_hall")}<br>${G.map(x=>`${x} 행동 제출까지: ${m("r1_room","sub_"+x)}`).join("<br>")}<br>거실 추리 완료까지: ${m("r1_hall","quiz")}<br>AI: ${ROOM.ai?.status==="ok"?`성공 (${ROOM.ai.sec}초)`:ROOM.ai?.status==="off"?"연결 안 함":"실패, 미리 쓴 글 사용"}`)+vault(g);
+}
+function draw(){
+ const p=ROOM&&me()?ROOM.meta.phase:"home";
+ if(p!==draftPhase){draft={name:draft.name,code:draft.code};draftPhase=p;scrollTo(0,0)}
+ let key=p+"|"+msg+"|"+JSON.stringify([draft.confirm,draft.choice,draft.tag,draft.quiz,draft.all,draft.warn,draft.freeOpen]);
+ if(ROOM&&me()){const g=me().group;
+  key+=JSON.stringify([g,isHost(),ROOM.inv?.[g],ROOM.symbol?.[g],ROOM.sub?.[g],ROOM.ai,ROOM.reply,ROOM.quiz,me().opening,quizDone(),ROOM.tut,ROOM.read,ROOM.symEnd,ROOM.told,remaining()===0,p==="intro"?Object.values(ROOM.players).filter(q=>q.opening).length:0,
+   p==="lobby"?Object.values(ROOM.players).map(q=>q.name+q.group):0])}
+ if(key!==lastKey){lastKey=key;
+  const f=document.activeElement,id=f?.id,pos=f?.selectionStart;
+  $("#view").innerHTML=view();
+  if(id&&/^(free|opening|name|code|pw|tc|tq|ta)$/.test(id)){const el=document.getElementById(id);if(el){el.focus();try{el.setSelectionRange(pos,pos)}catch{}}}}
+ tick();
+}
+let hostHtml="";
+function tick(){
+ const inRoom=!!(ROOM&&me());$("#top").hidden=!inRoom;
+ let h="";
+ if(inRoom){
+  const p=ROOM.meta.phase,left=remaining();
+  $("#phaseName").textContent=pInfo(p)[1];$("#who").textContent=`${me().group} · ${me().name}${isHost()?" · 방장":""}`;
+  $("#timer").textContent=left==null?"":(ROOM.meta.pausedLeft!=null?"⏸ ":"")+`${Math.floor(left/60)}:${String(left%60).padStart(2,"0")}`;
+  $("#timer").classList.toggle("warn",left!=null&&left<=60);
+  const o=$("#others");if(o)o.textContent=G.map(x=>`${x} ${ROOM.sub?.[x]?"완료":"진행 중"}`).join(" · ");
+  if(left===0&&!draft.timeShown){draft.timeShown=true;lastKey="";draw()}
+  if(isHost()){if(p!=="end"){
+    const retry=p==="r1_hall"&&WORKER_URL&&(ROOM.ai?.status==="fail"||(ROOM.ai?.status==="pending"&&store.now()-ROOM.ai.at>60000));
+    h=(retry?`<div class="row"><button data-act="retry">AI 다시 부르기</button></div><div class="row sub">${esc(ROOM.ai.error||"")}</div>`:"")+
+     `<div class="row">${p==="lobby"?"":`<button data-act="pause">${ROOM.meta.pausedLeft!=null?"다시 시작":"일시정지"}</button><button data-act="extend">+2분</button>`}<button class="main" data-act="next" ${canAdvance(ROOM)?"":"disabled"}>${p==="lobby"?"게임 시작":"다음 단계"}</button></div>`}}
+  else{const host=ROOM.players[ROOM.meta.hostId];if(!host||store.now()-host.seen>45000)h=`<div class="row"><button data-act="take">방장 이어받기</button></div>`}
+ }
+ const bar=$("#host");bar.hidden=!h;if(h!==hostHtml){hostHtml=h;bar.innerHTML=h}
+}
+
+/* ───────── 입력 ───────── */
+addEventListener("input",e=>{const id=e.target.id;if(id==="pw")return localStorage.setItem("trpg_pw",e.target.value);
+ const k={free:"text",name:"name",code:"code",opening:"opening",tc:"tc",tq:"tq",ta:"ta"}[id];if(!k)return;draft[k]=e.target.value;
+ if(k==="text"&&draft.choice){draft.choice=null;document.querySelectorAll("[data-pick]").forEach(b=>b.classList.remove("sel"))}});
+addEventListener("toggle",e=>{if(e.target.id==="vault")draft.vault=e.target.open},true);
+addEventListener("click",e=>{
+ const b=e.target.closest("button");if(!b||b.disabled)return;const d=b.dataset;
+ if(d.pick){draft.warn="";draft.choice=d.pick;draft.text="";draft.tag=null;draft.confirm=false}
+ else if(d.tag){draft.warn="";draft.tag=d.tag;draft.choice=null;draft.confirm=false}
+ else if(d.spot)return investigate(d.spot);
+ else if(d.tpick){if(tutState().at&&store.now()-tutState().at<COOL){draft.warn="3초 뒤에 다시 눌러 주세요."}else{draft.warn="";return tutPick(Number(d.tpick))}}
+ else if(d.sym)return pickSymbol(Number(d.sym));
+ else if(d.reply)return reply(Number(d.reply));
+ else if(d.quiz)draft.quiz=Number(d.quiz);
+ else if(d.group)return store.set(CODE,`players/${ME}/group`,d.group);
+ else switch(d.act){
+  case"create":case"join":{const name=(draft.name||"").trim();if(!name)return fail("이름을 입력하세요.");
+   return d.act==="create"?createRoom(name):joinRoom((draft.code||"").trim(),name)}
+  case"next":return advance();case"pause":return pause();case"extend":return extend();case"take":return takeHost();case"retry":return callAI();
+  case"opening":{const t=(draft.opening||"").trim();if(t.length<2){draft.warn="두 글자 이상 적어 주세요.";break}return store.set(CODE,`players/${ME}/opening`,t)}
+  case"all":draft.all=!draft.all;break;
+  case"freeOpen":draft.freeOpen=!draft.freeOpen;if(!draft.freeOpen){draft.text="";draft.tag=null;draft.warn="";draft.confirm=false}break;
+  case"tc":case"tq":case"ta":{const v=(draft[d.act]||"").trim();if(!v)return;
+   if(tutState().at&&store.now()-tutState().at<COOL){draft.warn="방금 입력이 있었어요. 3초 뒤에 다시 눌러 주세요.";break}
+   draft.warn="";draft[d.act]="";({tc:tutCode,tq:tutAsk,ta:tutAct})[d.act](v);break}
+  case"read":return flag("read",me().group);case"symEnd":return flag("symEnd",me().group);case"told":return flag("told",me().group);
+  case"ask":draft.warn=draft.choice||(draft.text?.trim()&&draft.tag)?"":draft.text?.trim()?"행동 방식(살피기·나서기·잇기)도 골라 주세요.":"행동을 하나 고르거나 직접 써 주세요.";draft.confirm=!draft.warn;break;
+  case"cancel":draft.confirm=false;break;
+  case"send":return submit(draft.choice?{choice:draft.choice,by:me().name}:{text:draft.text.trim(),tag:draft.tag,by:me().name});
+  case"answer":{const v=draft.quiz;draft.quiz=null;if(v!=null)answer(v);break}
+  default:return;
+ }
+ lastKey="";draw();
+});
+
+/* ───────── 시작: 저장된 접속이 있으면 복구 ───────── */
+(async()=>{
+ store=FIREBASE_CONFIG?await firebaseStore():localStore();
+ const s=JSON.parse(idStore().getItem("trpg_me")||"null");
+ if(s&&(await store.get(s.roomCode))?.players?.[s.playerId])enter(s.roomCode,s.playerId);else draw();
+ setInterval(()=>ROOM&&tick(),500);
+})();
+</script>
+</body>
+</html>

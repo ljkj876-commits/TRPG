@@ -270,6 +270,13 @@ function enter(code,pid){
  ping();clearInterval(beat);beat=setInterval(ping,15000);
  addEventListener("visibilitychange",()=>{if(!document.hidden){ping();draw()}});
 }
+async function leaveRoom(){
+ if(ROOM.meta.phase!=="lobby"||!confirm("대기실에서 나갈까요?"))return;
+ const pid=ME;
+ await store.tx(CODE,r=>{if(!r||r.meta.phase!=="lobby")return;delete r.players?.[pid];const left=Object.keys(r.players||{});
+  if(!left.length)return null;if(r.meta.hostId===pid)r.meta.hostId=left[0];return r});
+ idStore().removeItem("trpg_me");location.reload();
+}
 const fail=t=>{msg=t;lastKey="";draw()};
 
 /* ───────── 진행 ───────── */
@@ -434,7 +441,7 @@ function view(){
  const p=ROOM.meta.phase,g=me().group,ps=Object.values(ROOM.players);
  if(p==="lobby")return scene("station")+`<h1>방 번호 ${CODE}</h1>${card(G.map(x=>`<b>${x} ${AREA[x]}</b> ${ps.filter(q=>q.group===x).map(q=>esc(q.name)).join(", ")||"<span class=sub>비어 있음</span>"}`).join("<br>"))}
   <div class="row">${G.map(x=>`<button class="${x===g?"sel":""}" data-group="${x}">${x}</button>`).join("")}</div>${card(G.every(x=>ps.some(q=>q.group===x))&&ps.length>=3?"모두 준비되면 게임을 시작하세요.":"조마다 1명 이상 있어야 시작할 수 있습니다.","sub")}`+
-  (WORKER_URL&&isHost()?card(`<div class="sub">AI 방 암호 (방장만)</div><input id="pw" type="password" value="${esc(pw())}">`):"");
+  (WORKER_URL&&isHost()?card(`<div class="sub">AI 방 암호 (방장만)</div><input id="pw" type="password" value="${esc(pw())}">`):"")+`<button data-act="leave">방 나가기</button>`;
  if(p==="intro")return scene("station")+card(esc(OPENING))+(me().opening?card(`적어 둔 한 줄: ${esc(me().opening)}`)
   :card(`<h2>${esc(QUESTION_LINE)}</h2>${tip("짧게 한 줄이면 됩니다. 지금 떠오르는 대로 가볍게 적어 주세요.")}<input id="opening" maxlength="40" placeholder="예: 따뜻한 물로 씻기" value="${esc(draft.opening||"")}"><button class="main" data-act="opening">남기기</button>${draft.warn?`<div class="sub">${esc(draft.warn)}</div>`:""}`))+card(`제출 현황: ${ps.filter(q=>q.opening).length} / ${ps.length}명 완료`,"sub");
  if(p==="tutorial")return tutorialView(g);
@@ -494,7 +501,7 @@ addEventListener("click",e=>{
  else switch(d.act){
   case"create":case"join":{const name=(draft.name||"").trim();if(!name)return fail("이름을 입력하세요.");
    return d.act==="create"?createRoom(name):joinRoom((draft.code||"").trim(),name)}
-  case"next":return advance();case"pause":return pause();case"extend":return extend();case"take":return takeHost();case"retry":return callAI();
+  case"leave":return leaveRoom();case"next":return advance();case"pause":return pause();case"extend":return extend();case"take":return takeHost();case"retry":return callAI();
   case"opening":{const t=(draft.opening||"").trim();if(t.length<2){draft.warn="두 글자 이상 적어 주세요.";break}return store.set(CODE,`players/${ME}/opening`,t)}
   case"all":draft.all=!draft.all;break;
   case"freeOpen":draft.freeOpen=!draft.freeOpen;if(!draft.freeOpen){draft.text="";draft.tag=null;draft.warn="";draft.confirm=false}break;

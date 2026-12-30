@@ -297,6 +297,17 @@ const remaining=()=>{const m=ROOM.meta,d=m.durationSec;if(!d)return null;return 
 const found=g=>Object.keys(ROOM.inv?.[g]||{});
 const clueReady=g=>found(g).length>=2||ROOM.meta.phase!=="r1_room";
 const pw=()=>localStorage.getItem("trpg_pw")||"";
+/* AI 암호 확인: 실제로 한 번 불러 본다 */
+let aiMsg="";
+async function checkAI(){
+ const show=m=>{aiMsg=m;lastKey="";draw()};
+ if(!pw())return show("암호를 먼저 입력하세요.");
+ show("확인 중…");
+ try{const res=await fetch(WORKER_URL.replace(/\/$/,"")+"/gm",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({kind:"act",password:pw(),payload:{mode:"talk",scene:"연결 시험",voice:"시험",goal:"",history:[],input:"들리나요"}}),signal:AbortSignal.timeout(20000)});
+  const j=await res.json();
+  show(j.ok?"AI 연결 성공. 시작해도 됩니다.":"AI 연결 실패: "+(j.error==="방 암호가 다름"?"암호가 다릅니다.":j.error))}
+ catch{show("AI 연결 실패: 서버에 닿지 않습니다. 잠시 뒤 다시 눌러 주세요.")}
+}
 
 /* ───────── 방 ───────── */
 async function createRoom(name){
@@ -500,7 +511,7 @@ function view(){
  const p=ROOM.meta.phase,g=me().group,ps=Object.values(ROOM.players);
  if(p==="lobby")return scene("station")+`<h1>방 번호 ${CODE}</h1>${card(G.map(x=>`<b>${x} ${AREA[x]}</b> ${ps.filter(q=>q.group===x).map(q=>esc(q.name)).join(", ")||"<span class=sub>비어 있음</span>"}`).join("<br>"))}
   <div class="row">${G.map(x=>`<button class="${x===g?"sel":""}" data-group="${x}">${x}</button>`).join("")}</div>${card(G.every(x=>ps.some(q=>q.group===x))&&ps.length>=3?"모두 준비되면 게임을 시작하세요.":"조마다 1명 이상 있어야 시작할 수 있습니다.","sub")}`+
-  (WORKER_URL&&isHost()?card(`<div class="sub">AI 방 암호 (방장만)</div><input id="pw" type="password" value="${esc(pw())}">`):"")+`<button data-act="leave">방 나가기</button>`;
+  (WORKER_URL&&isHost()?card(`<div class="sub">AI 방 암호 (방장만)</div><input id="pw" type="password" value="${esc(pw())}"><button type="button" data-act="aicheck">AI 연결 확인</button><div id="aimsg" style="margin-top:6px;font-weight:700">${esc(aiMsg)}</div>`):"")+`<button data-act="leave">방 나가기</button>`;
  if(p==="intro")return scene("station")+card(esc(OPENING))+(me().opening?card(`적어 둔 한 줄: ${esc(me().opening)}`)
   :card(`<h2>${esc(QUESTION_LINE)}</h2>${tip("짧게 한 줄이면 됩니다. 지금 떠오르는 대로 가볍게 적어 주세요.")}<input id="opening" maxlength="40" placeholder="예: 따뜻한 물로 씻기" value="${esc(draft.opening||"")}"><button class="main" data-act="opening">남기기</button>${draft.warn?`<div class="sub">${esc(draft.warn)}</div>`:""}`))+card(`제출 현황: ${ps.filter(q=>q.opening).length} / ${ps.length}명 완료`,"sub");
  if(p==="tutorial")return tutorialView(g);
@@ -547,7 +558,7 @@ function tick(){
 }
 
 /* ───────── 입력 ───────── */
-addEventListener("input",e=>{const id=e.target.id;if(id==="pw"){localStorage.setItem("trpg_pw",e.target.value);if(ROOM&&isHost())store.set(CODE,"key",e.target.value);return}
+addEventListener("input",e=>{const id=e.target.id;if(id==="pw"){aiMsg="";document.getElementById("aimsg")?.replaceChildren();localStorage.setItem("trpg_pw",e.target.value);if(ROOM&&isHost())store.set(CODE,"key",e.target.value);return}
  const k={free:"text",name:"name",code:"code",opening:"opening",tc:"tc",tq:"tq",ta:"ta",ex:"ex"}[id];if(!k)return;draft[k]=e.target.value;
  if(k==="text"&&draft.choice){draft.choice=null;document.querySelectorAll("[data-pick]").forEach(b=>b.classList.remove("sel"))}});
 addEventListener("toggle",e=>{if(e.target.id==="vault")draft.vault=e.target.open},true);
@@ -564,7 +575,7 @@ addEventListener("click",e=>{
  else switch(d.act){
   case"create":case"join":{const name=(draft.name||"").trim();if(!name)return fail("이름을 입력하세요.");
    return d.act==="create"?createRoom(name):joinRoom((draft.code||"").trim(),name)}
-  case"leave":return leaveRoom();case"next":if(WORKER_URL&&pw())store.set(CODE,"key",pw());return advance();case"pause":return pause();case"extend":return extend();case"take":return takeHost();case"retry":return callAI();
+  case"leave":return leaveRoom();case"aicheck":return checkAI();case"next":if(WORKER_URL&&pw())store.set(CODE,"key",pw());return advance();case"pause":return pause();case"extend":return extend();case"take":return takeHost();case"retry":return callAI();
   case"opening":{const t=(draft.opening||"").trim();if(t.length<2){draft.warn="두 글자 이상 적어 주세요.";break}return store.set(CODE,`players/${ME}/opening`,t)}
   case"all":draft.all=!draft.all;break;
   case"freeOpen":draft.freeOpen=!draft.freeOpen;if(!draft.freeOpen){draft.text="";draft.tag=null;draft.warn="";draft.confirm=false}break;

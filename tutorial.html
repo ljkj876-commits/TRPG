@@ -208,7 +208,8 @@ const tutHint=()=>tutDo(t=>{if(t.exit||(t.hint||0)>=TUT.hints.length)return fals
 const tutForce=()=>tutDo(t=>{if(t.exit)return false;t.exit=true;t.forced=true});
 const tutPick=i=>tutDo(t=>{if(!t.exit||t.done)return false;t.pick=i;t.done=true});
 const chat=log=>list(log).map(x=>card(`<div class="sub">${esc(x.by)} · ${x.type==="talk"?"묻기":"행동"}: ${esc(x.q)}</div>${x.a?esc(x.a):"…"}`,x.type==="talk"?"voice":"")).join("");
-function tutorialView(g){
+function tutorialView(g){return tutorialBody(g)+`<button data-act="leave">처음부터 다시 (방 나가기)</button>`}
+function tutorialBody(g){
  const t=tutState(),stage=t.done?3:t.exit?2:t.open?1:0;
  let h=steps(["모아서 풀기","묻고 해 보기","선택하기"],stage)+(typeof IMAGES!=="undefined"&&IMAGES.room?`<img class="scene" src="${IMAGES.room}" alt="">`:scene("room"))+(stage?"":card(esc(TUT.start)));
  const warn=draft.warn?card(esc(draft.warn),"banner"):"";
@@ -326,7 +327,8 @@ function enter(code,pid){
  addEventListener("visibilitychange",()=>{if(!document.hidden){ping();draw()}});
 }
 async function leaveRoom(){
- if(ROOM.meta.phase!=="lobby"||!confirm("대기실에서 나갈까요?"))return;
+ if(ROOM.meta.phase!=="lobby"){if(confirm("이 방에서 나가 처음 화면으로 갈까요?")){idStore().removeItem("trpg_tut_me");location.reload()}return}
+ if(!confirm("대기실에서 나갈까요?"))return;
  const pid=ME;
  await store.tx(CODE,r=>{if(!r||r.meta.phase!=="lobby")return;delete r.players?.[pid];const left=Object.keys(r.players||{});
   if(!left.length)return null;if(r.meta.hostId===pid)r.meta.hostId=left[0];return r});

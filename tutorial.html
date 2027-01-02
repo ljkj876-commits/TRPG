@@ -530,7 +530,7 @@ function hallView(g){
 }
 function view(){
  if(!ROOM||!me())return `<h1>튜토리얼 · 신호 맞추기</h1>${msg?card(esc(msg),"banner"):""}${store.local?card("시험 모드: 이 브라우저의 탭끼리만 연결됩니다.","sub"):""}
-  ${card(`<div class="sub">이름</div><input id="name" maxlength="8" value="${esc(draft.name||"")}"><button class="main" data-act="create">방 만들기</button>
+  ${card(`<div class="sub">이름</div><div class="grid">${["송필득","잉잉이","남궁카이","께국지","서소구리","두부","예예리","호이","장영"].map(n=>`<button class="${draft.name===n?"sel":""}" data-name="${n}">${n}</button>`).join("")}</div><button class="main" data-act="create">방 만들기</button>
   <div class="sub" style="margin-top:14px">방 번호</div><input id="code" inputmode="numeric" maxlength="6" value="${esc(draft.code||"")}"><button data-act="join">입장하기</button>`)}`;
  const p=ROOM.meta.phase,g=me().group,ps=Object.values(ROOM.players);
  if(p==="lobby")return scene("station")+`<h1>방 번호 ${CODE}</h1>${card(G.map(x=>`<b>메모 ${x[1]}</b> ${ps.filter(q=>q.group===x).map(q=>esc(q.name)).join(", ")||"<span class=sub>비어 있음</span>"}`).join("<br>"))}
@@ -595,9 +595,10 @@ addEventListener("click",e=>{
  else if(d.sym)return pickSymbol(Number(d.sym));
  else if(d.reply)return reply(Number(d.reply));
  else if(d.quiz)draft.quiz=Number(d.quiz);
+ else if(d.name){draft.name=d.name;msg="";lastKey=""}
  else if(d.group)return store.set(CODE,`players/${ME}/group`,d.group);
  else switch(d.act){
-  case"create":case"join":{const name=(draft.name||"").trim();if(!name)return fail("이름을 입력하세요.");
+  case"create":case"join":{const name=(draft.name||"").trim();if(!name)return fail("이름을 고르세요.");
    return d.act==="create"?createRoom(name):joinRoom((draft.code||"").trim(),name)}
   case"leave":return leaveRoom();case"aicheck":return checkAI();case"next":if(WORKER_URL&&pw())store.set(CODE,"key",pw());return advance();case"pause":return pause();case"extend":return extend();case"take":return takeHost();case"retry":return callAI();
   case"opening":{const t=(draft.opening||"").trim();if(t.length<2){draft.warn="두 글자 이상 적어 주세요.";break}return store.set(CODE,`players/${ME}/opening`,t)}
